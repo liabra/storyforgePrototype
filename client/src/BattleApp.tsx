@@ -572,7 +572,7 @@ export default function BattleApp({ currentUser, onBack }: Props) {
               color: C.accent, margin: "0 0 0.85rem",
               fontFamily: "ui-sans-serif, system-ui, sans-serif",
             }}>
-              Mode Battle · StoryForge
+              Mode Battle · Fudemori
             </p>
             <h1 style={{
               fontSize: "2.4rem", fontWeight: 700, margin: "0 0 0.9rem", lineHeight: 1.15,

@@ -1614,7 +1614,7 @@ export default function App() {
               title="Retour à l'accueil"
               onClick={() => { setSelectedStory(null); setSelectedScene(null); }}
             >
-              ✦ StoryForge
+              ✦ Fudemori
             </span>
             <span style={s.headerBrandSep} className="app-header-brand" aria-hidden="true" />
             <div style={s.breadcrumb}>
@@ -2170,7 +2170,7 @@ export default function App() {
                 margin: "0 0 0.5rem",
                 textAlign: "center" as const,
               }}>
-                STORYFORGE
+                FUDEMORI
               </h1>
               <p style={{
                 fontFamily: C.serif,
@@ -2195,7 +2195,7 @@ export default function App() {
                   {
                     icon: "🎭",
                     title: "Vous écrivez. L'IA observe.",
-                    desc: "StoryForge n'écrit pas à votre place. Un Maître du Jeu invisible lit votre histoire et intervient au bon moment — un bruit, une tension, un retournement. Jamais intrusif. Toujours au service de votre récit.",
+                    desc: "Fudemori n'écrit pas à votre place. Un Maître du Jeu invisible lit votre histoire et intervient au bon moment — un bruit, une tension, un retournement. Jamais intrusif. Toujours au service de votre récit.",
                   },
                   {
                     icon: "🌍",
@@ -2204,7 +2204,7 @@ export default function App() {
                   },
                   {
                     icon: "🔑",
-                    title: "StoryForge ne sait pas qui vous êtes.",
+                    title: "Fudemori ne sait pas qui vous êtes.",
                     desc: "Pas d'email obligatoire. Pas de tracking. Pas de pub. Un pseudonyme suffit pour commencer. Vos histoires vous appartiennent — et rien d'autre ne nous intéresse.",
                   },
                 ].map((item) => (
@@ -2321,7 +2321,7 @@ export default function App() {
               {/* En-tête */}
               <div style={s.homepageHead}>
                 <div style={s.emptyOrn} className="empty-orn">✦</div>
-                <p style={s.emptyTitle}>StoryForge</p>
+                <p style={s.emptyTitle}>Fudemori</p>
                 {onlineCount > 0 && (
                   <div style={s.homepagePulse}>
                     <span style={s.pulseDot} />
@@ -3590,7 +3590,7 @@ export default function App() {
                 color: C.text,
                 margin: "0 0 0.4rem",
               }}>
-                Bienvenue dans StoryForge
+                Bienvenue dans Fudemori
               </h2>
               <p style={{ fontStyle: "italic", fontSize: "0.9rem", color: C.textSub, margin: 0 }}>
                 Voici comment ça fonctionne

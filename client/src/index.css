@@ -206,7 +206,7 @@ button:not(:disabled):hover { filter: brightness(0.88); }
   .app-header-right {
     gap: 0.3rem !important;
   }
-  /* Cache le branding StoryForge et son séparateur sur mobile */
+  /* Cache le branding Fudemori et son séparateur sur mobile */
   .app-header-brand {
     display: none !important;
   }

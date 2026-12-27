@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Service de modération centralisé — Storyforge
+// Service de modération centralisé — Fudemori
 //
 // Politique : application strictement tout public.
 // Toute ambiguïté est bloquée.
@@ -15,7 +15,7 @@ export type ModerationResult = {
 };
 
 // Message renvoyé aux clients (volontairement non informatif)
-export const MOD_REFUSED = "Ce contenu n'est pas autorisé sur Storyforge.";
+export const MOD_REFUSED = "Ce contenu n'est pas autorisé sur Fudemori.";
 
 // ── Normalisation ─────────────────────────────────────────────────────────────
 
@@ -197,7 +197,7 @@ const COMPILED = BANNED.map(([category, term, mode]) => ({
 // ── Fonction principale ────────────────────────────────────────────────────────
 
 /**
- * Analyse un texte et retourne s'il est autorisé sur Storyforge.
+ * Analyse un texte et retourne s'il est autorisé sur Fudemori.
  *
  * @param text     — Texte soumis par l'utilisateur
  * @param _context — Contexte facultatif (ex. "story.title") pour traçabilité future

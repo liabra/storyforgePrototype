@@ -141,7 +141,7 @@ export const deleteContent = async (req: Request, res: Response): Promise<void> 
       const notif = await createNotification(
         authorId,
         "CONTENT_REMOVED",
-        "Un de vos contenus a été retiré car il ne respecte pas les règles de Storyforge.",
+        "Un de vos contenus a été retiré car il ne respecte pas les règles de Fudemori.",
       );
       getIO()?.to(`user:${authorId}`).emit("notification:new", notif);
     }
@@ -169,7 +169,7 @@ export const banUser = async (req: Request, res: Response): Promise<void> => {
     const notif = await createNotification(
       id,
       "USER_BANNED",
-      "Votre compte a été suspendu pour non-respect des règles de Storyforge.",
+      "Votre compte a été suspendu pour non-respect des règles de Fudemori.",
     );
     getIO()?.to(`user:${id}`).emit("notification:new", notif);
 
@@ -195,7 +195,7 @@ export const unbanUser = async (req: Request, res: Response): Promise<void> => {
     const notif = await createNotification(
       id,
       "USER_UNBANNED",
-      "Votre compte a de nouveau accès aux interactions sur Storyforge.",
+      "Votre compte a de nouveau accès aux interactions sur Fudemori.",
     );
     getIO()?.to(`user:${id}`).emit("notification:new", notif);
 
