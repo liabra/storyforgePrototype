@@ -1,4 +1,4 @@
-# StoryForge — Contexte projet chef de projet claude.ai
+# Tomogatari (ex-StoryForge) — Contexte projet chef de projet claude.ai
 
 ## Structure clés
 - client/src/App.tsx — interface principale (scènes, contributions, MJ)

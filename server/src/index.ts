@@ -32,7 +32,7 @@ app.use(cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", message: "StoryForge API running" });
+  res.json({ status: "ok", message: "Tomogatari API running" });
 });
 
 app.use("/api", apiRoutes);
