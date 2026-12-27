@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import * as storyService from "../services/story.service";
 import * as participantService from "../services/participant.service";
-import { ContentStatus, ParticipantRole, StoryVisibility } from "../generated/prisma/client";
+import { ContentStatus, GmPresence, ParticipantRole, StoryVisibility } from "../generated/prisma/client";
 import { getIO } from "../socket";
 import { moderateText, MOD_REFUSED } from "../services/moderation.service";
 import { oneOf, pickFields, requiredText, text } from "../utils/input";
@@ -16,6 +16,7 @@ const STORY_UPDATE_FIELDS = {
   genre: text,
   status: oneOf(...Object.values(ContentStatus)),
   visibility: oneOf(...Object.values(StoryVisibility)),
+  gmPresence: oneOf(...Object.values(GmPresence)),
 };
 
 const getSingleParam = (value: string | string[] | undefined): string => {

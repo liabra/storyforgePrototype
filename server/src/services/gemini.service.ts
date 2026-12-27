@@ -18,6 +18,8 @@ export interface GenerateTextOptions {
   system?: string;
   maxOutputTokens?: number;
   thinking?: "minimal" | "low";
+  /** Force une réponse JSON conforme à ce schéma. */
+  jsonSchema?: Record<string, unknown>;
 }
 
 let client: GoogleGenAI | null = null;
@@ -40,6 +42,10 @@ export async function generateText(opts: GenerateTextOptions): Promise<string | 
     config: {
       systemInstruction: opts.system,
       maxOutputTokens: opts.maxOutputTokens ?? 1024,
+      ...(opts.jsonSchema && {
+        responseMimeType: "application/json",
+        responseJsonSchema: opts.jsonSchema,
+      }),
       thinkingConfig: {
         thinkingLevel: opts.thinking === "low" ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
       },
@@ -57,4 +63,18 @@ export async function generateText(opts: GenerateTextOptions): Promise<string | 
     return null;
   }
   return text;
+}
+
+/** Comme generateText, mais retourne l'objet JSON (non validé), ou null s'il est illisible. */
+export async function generateJson(
+  opts: GenerateTextOptions & { jsonSchema: Record<string, unknown> }
+): Promise<unknown> {
+  const raw = await generateText(opts);
+  if (raw === null) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    console.warn(`[gemini:${opts.label}] JSON illisible — longueur=${raw.length}`);
+    return null;
+  }
 }

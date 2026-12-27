@@ -9,6 +9,7 @@ import { ContentStatus, ParticipantRole, SceneMode, SceneStatus } from "../gener
 import { extractFragmentsFromStory, getWorldSeed } from "../services/world.service";
 import { generateOpeningLine } from "../services/ai.service";
 import { cleanupScene } from "../services/gm.scheduler";
+import { runGmTurn } from "../services/gm.service";
 import prisma from "../prisma/client";
 import { allCharactersInStory } from "../services/character.service";
 import { moderateText, MOD_REFUSED } from "../services/moderation.service";
@@ -274,6 +275,8 @@ export const update = async (req: Request, res: Response) => {
     });
 
     if (updateData.status === "DONE" && storyId) {
+      // Le MJ relit la fin de la scène pour son carnet, sans intervenir
+      runGmTurn(id, "scene_end").catch((err) => console.error("[GM] échec de la relecture finale:", err));
       extractFragmentsFromStory(storyId).catch(console.error);
     }
   }

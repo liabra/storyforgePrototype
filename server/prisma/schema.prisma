@@ -57,6 +57,7 @@ model Story {
   visibility   StoryVisibility      @default(PRIVATE)
   isArchived   Boolean              @default(false)
   finalIllustration String?
+  gmPresence   GmPresence           @default(DISCREET)
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
   chapters     Chapter[]
@@ -64,6 +65,7 @@ model Story {
   characters   Character[]
   participants StoryParticipant[]
   joinRequests JoinRequest[]
+  gmNotes      GmNote[]
 }
 
 model JoinRequest {
@@ -143,6 +145,9 @@ model Scene {
   story             Story          @relation("SceneToStory", fields: [storyId], references: [id], onDelete: Cascade)
   characters        Character[]    @relation("SceneCharacters")
   contributions     Contribution[]
+  gmInterventions   GmIntervention[]
+  gmNotes           GmNote[]
+  gmReadUntil       DateTime?      // dernière contribution lue par le MJ pour son carnet
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
@@ -375,4 +380,55 @@ model WorldFragmentUsage {
   fragment      WorldFragment @relation(fields: [fragmentId], references: [id], onDelete: Cascade)
   usedInStoryId String?
   createdAt     DateTime      @default(now())
+}
+
+// ── Maître du Jeu ─────────────────────────────────────────────────────────────
+
+enum GmPresence {
+  OFF      // aucun appel IA automatique, carnet figé
+  DISCREET // intervient rarement
+  PRESENT  // intervient volontiers
+}
+
+enum GmNoteKind {
+  THREAD      // intrigue ou question ouverte
+  OBJECT      // objet, lieu ou détail marquant
+  PROMISE     // promesse, dette, serment
+  CONSEQUENCE // suite logique d'un acte, encore en attente
+  SEED        // indice semé par le MJ pour plus tard
+}
+
+enum GmNoteStatus {
+  OPEN
+  RESOLVED
+  DISMISSED // écartée par le propriétaire : le MJ ne doit pas la recréer
+}
+
+/// Intervention affichée dans la scène, relue par le MJ avant de reparler.
+model GmIntervention {
+  id        String   @id @default(cuid())
+  sceneId   String
+  scene     Scene    @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([sceneId, createdAt])
+}
+
+/// Carnet secret du MJ. Contient des spoilers : visible du propriétaire uniquement.
+model GmNote {
+  id            String       @id @default(cuid())
+  storyId       String
+  story         Story        @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  sceneId       String?
+  scene         Scene?       @relation(fields: [sceneId], references: [id], onDelete: SetNull)
+  kind          GmNoteKind
+  label         String
+  detail        String
+  status        GmNoteStatus @default(OPEN)
+  editedByOwner Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([storyId, status, updatedAt])
 }
