@@ -1,17 +1,18 @@
-import { generateGmSuggestion, selectGmMode } from "./ai.service";
-import prisma from "../prisma/client";
+import { clearGmState, generateGmSuggestion, selectGmMode, GmMode } from "./ai.service";
 
 const SILENCE_THRESHOLD_MS = 2 * 60 * 1000; // 2 minutes
 const CONTRIB_INTERVAL = 5; // toutes les 5 contributions
 
-interface SceneState {
-  lastContribAt: number;
-  lastContribCount: number;
-  lastGmAt: number;
-  silenceTimerId?: ReturnType<typeof setTimeout>;
-}
+type EmitGmMessage = (sceneId: string, text: string) => void;
 
-const sceneStates = new Map<string, SceneState>();
+/** Minuteur de silence en cours, par scène. */
+const silenceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Un déclenchement automatique sans texte exploitable reste silencieux. */
+async function intervene(sceneId: string, mode: GmMode, emit: EmitGmMessage): Promise<void> {
+  const result = await generateGmSuggestion(sceneId, mode);
+  if (result.status === "ok") emit(sceneId, result.text);
+}
 
 /**
  * Appelé à chaque nouvelle contribution dans une scène.
@@ -20,48 +21,37 @@ const sceneStates = new Map<string, SceneState>();
 export async function onNewContribution(
   sceneId: string,
   contribCount: number,
-  emitGmMessage: (sceneId: string, text: string) => void
+  emitGmMessage: EmitGmMessage
 ): Promise<void> {
-  const now = Date.now();
-  const state = sceneStates.get(sceneId) ?? {
-    lastContribAt: now,
-    lastContribCount: contribCount,
-    lastGmAt: 0,
-  };
+  // Déclencheur 2 — silence. Armé AVANT tout await : sinon deux contributions
+  // rapprochées pourraient laisser un minuteur orphelin.
+  const previous = silenceTimers.get(sceneId);
+  if (previous) clearTimeout(previous);
 
-  // Annule le timer de silence précédent
-  if (state.silenceTimerId) clearTimeout(state.silenceTimerId);
-
-  state.lastContribAt = now;
-  state.lastContribCount = contribCount;
+  silenceTimers.set(
+    sceneId,
+    setTimeout(() => {
+      silenceTimers.delete(sceneId);
+      intervene(sceneId, "nudge", emitGmMessage).catch((err) =>
+        console.error("[GM] échec du déclencheur de silence:", err)
+      );
+    }, SILENCE_THRESHOLD_MS)
+  );
 
   // Déclencheur 1 — compteur de contributions
   if (contribCount % CONTRIB_INTERVAL === 0) {
-    const mode = selectGmMode(contribCount);
-    const text = await generateGmSuggestion(sceneId, mode);
-    emitGmMessage(sceneId, text);
-    state.lastGmAt = Date.now();
+    await intervene(sceneId, selectGmMode(contribCount), emitGmMessage);
   }
-
-  // Déclencheur 2 — timer de silence (repart à zéro à chaque contribution)
-  state.silenceTimerId = setTimeout(async () => {
-    try {
-      const text = await generateGmSuggestion(sceneId, "nudge");
-      emitGmMessage(sceneId, text);
-      state.lastGmAt = Date.now();
-    } catch (err) {
-      console.error("[GM] échec du déclencheur de silence:", err);
-    }
-  }, SILENCE_THRESHOLD_MS);
-
-  sceneStates.set(sceneId, state);
 }
 
-/**
- * Nettoie l'état d'une scène quand elle se termine.
- */
+/** Nettoie l'état d'une scène terminée ou supprimée. */
 export function cleanupScene(sceneId: string): void {
-  const state = sceneStates.get(sceneId);
-  if (state?.silenceTimerId) clearTimeout(state.silenceTimerId);
-  sceneStates.delete(sceneId);
+  const timer = silenceTimers.get(sceneId);
+  if (timer) clearTimeout(timer);
+  silenceTimers.delete(sceneId);
+  clearGmState(sceneId);
+}
+
+export function cleanupScenes(sceneIds: string[]): void {
+  sceneIds.forEach(cleanupScene);
 }

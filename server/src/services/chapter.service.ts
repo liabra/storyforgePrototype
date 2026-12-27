@@ -3,7 +3,7 @@ import { ContentStatus } from "../generated/prisma/client";
 
 export type ChapterData = {
   title: string;
-  description?: string;
+  description?: string | null;
   order?: number;
   status?: ContentStatus;
 };

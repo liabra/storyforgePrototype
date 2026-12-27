@@ -5,10 +5,8 @@
  * Aucun identifiant joueur — anonymat total.
  */
 
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import prisma from "../prisma/client";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+import { generateText } from "./gemini.service";
 
 // ── Types locaux ──────────────────────────────────────────────────────────────
 
@@ -87,15 +85,14 @@ Chaque élément doit être :
 Réponds UNIQUEMENT avec un tableau JSON valide de 3 éléments, sans explication, sans balise markdown :
 [{ "type": "OBJECT|PLACE|PHRASE|CHARACTER", "genre": "FANTASY|HORROR|CONTEMPORARY|SF|ROMANCE|MYSTERY|MIXED", "label": "description courte en français" }, { ... }, { ... }]`;
 
-  const model = genAI.getGenerativeModel({
-    model: "gemini-3.6-flash",
-    generationConfig: { maxOutputTokens: 2048, temperature: 0.7 },
-  });
-
   try {
-    const result = await model.generateContent(prompt);
-    const raw = result.response.text().trim();
-    console.log(`[world.service] Réponse brute Gemini :`, raw.slice(0, 300));
+    const raw = await generateText({
+      label: "world",
+      prompt,
+      maxOutputTokens: 4096,
+      thinking: "low",
+    });
+    if (!raw) return;
 
     // Nettoyer et extraire le tableau JSON
     let clean = raw.replace(/```json|```/g, "").trim();
@@ -114,7 +111,7 @@ Réponds UNIQUEMENT avec un tableau JSON valide de 3 éléments, sans explicatio
     try {
       fragments = JSON.parse(clean);
     } catch {
-      console.warn(`[world.service] JSON invalide :`, clean.slice(0, 200));
+      console.warn(`[world.service] JSON invalide (${clean.length} caractères)`);
       return;
     }
 
@@ -138,7 +135,7 @@ Réponds UNIQUEMENT avec un tableau JSON valide de 3 éléments, sans explicatio
         },
       });
 
-      console.log(`[world.service] Fragment ${i + 1} extrait : "${fragment.label.slice(0, 60)}"`);
+      console.log(`[world.service] Fragment ${i + 1} extrait`);
     }
 
   } catch (err) {

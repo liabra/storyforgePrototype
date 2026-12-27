@@ -1,9 +1,17 @@
 import { Request, Response } from "express";
-import { generateGmSuggestion, GmMode } from "../services/ai.service";
+import { generateGmSuggestion, GmMode, GmSkipReason } from "../services/ai.service";
 import * as participantService from "../services/participant.service";
 import { ParticipantRole } from "../generated/prisma/client";
 
 const VALID_MODES: GmMode[] = ["twist", "nudge", "ending_hint"];
+
+const SKIP_MESSAGES: Record<GmSkipReason, string> = {
+  inactive: "Le maître du jeu n'intervient plus dans une scène terminée.",
+  weak_context: "Le maître du jeu a besoin d'un peu plus de matière pour intervenir.",
+  cooldown: "Le maître du jeu se repose encore…",
+  no_new_contribution: "Le maître du jeu attend que la scène progresse avant d'intervenir à nouveau.",
+  no_usable_response: "Le maître du jeu n'a rien trouvé à ajouter. Réessaie dans un instant.",
+};
 
 // Anti-spam MVP : cooldown de 10s par utilisateur en mémoire
 const COOLDOWN_MS = 10_000;
@@ -38,8 +46,11 @@ export const sceneMaster = async (req: Request, res: Response) => {
   lastCallByUser.set(userId, Date.now());
 
   try {
-    const suggestion = await generateGmSuggestion(sceneId, mode as GmMode);
-    return res.json({ suggestion });
+    const result = await generateGmSuggestion(sceneId, mode as GmMode);
+    if (result.status === "skipped") {
+      return res.status(409).json({ error: SKIP_MESSAGES[result.reason] });
+    }
+    return res.json({ suggestion: result.text });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Erreur inconnue";
     console.error(`[ai.controller] sceneMaster error (user=${userId}, scene=${sceneId}):`, message);

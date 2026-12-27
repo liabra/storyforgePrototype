@@ -33,7 +33,7 @@ export const createStory = async (data: { title: string; description?: string; g
 
 export const updateStory = (
   id: string,
-  data: { title?: string; description?: string; status?: ContentStatus; visibility?: StoryVisibility }
+  data: { title?: string; description?: string | null; genre?: string | null; status?: ContentStatus; visibility?: StoryVisibility }
 ) => prisma.story.update({ where: { id }, data });
 
 export const archiveStory = (id: string) =>

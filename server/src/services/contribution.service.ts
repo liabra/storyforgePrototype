@@ -1,16 +1,13 @@
 import prisma from "../prisma/client";
+import { publicUserSelect } from "./publicUser";
 
 const characterSelect = {
   select: { id: true, name: true, nickname: true, avatarUrl: true },
 } as const;
 
-const userSelect = {
-  select: { id: true, email: true, displayName: true, color: true },
-} as const;
-
 const contribInclude = {
   character: characterSelect,
-  user: userSelect,
+  user: publicUserSelect,
 } as const;
 
 export const getContributionsByScene = (sceneId: string) =>

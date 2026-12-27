@@ -20,7 +20,7 @@ function authorLabel(contrib: Contribution): string {
   if (contrib.character?.name) return contrib.character.name;
   if (contrib.character?.nickname) return contrib.character.nickname;
   if (contrib.user?.displayName) return contrib.user.displayName;
-  if (contrib.user?.email) return contrib.user.email.split("@")[0];
+  if (contrib.user?.pseudonym) return contrib.user.pseudonym;
   return "Anonyme";
 }
 

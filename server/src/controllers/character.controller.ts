@@ -5,6 +5,7 @@ import * as storyService from "../services/story.service";
 import { ParticipantRole } from "../generated/prisma/client";
 import { getIO } from "../socket";
 import { moderateText, MOD_REFUSED } from "../services/moderation.service";
+import { pickFields, text } from "../utils/input";
 
 // Champs texte à modérer sur un personnage (avatarUrl exclu)
 const CHAR_TEXT_FIELDS = [
@@ -12,6 +13,10 @@ const CHAR_TEXT_FIELDS = [
   "appearance", "outfit", "accessories", "personality",
   "traits", "faction", "visualNotes",
 ] as const;
+
+const CHARACTER_FIELDS = Object.fromEntries(
+  CHAR_TEXT_FIELDS.map((field) => [field, text])
+) as Record<(typeof CHAR_TEXT_FIELDS)[number], typeof text>;
 
 function checkCharacterTexts(data: Record<string, unknown>, res: Response): boolean {
   for (const field of CHAR_TEXT_FIELDS) {
@@ -92,14 +97,14 @@ export const getByStory = async (req: Request, res: Response) => {
 
 export const create = async (req: Request, res: Response) => {
   const storyId = getSingleParam(req.params.storyId);
-  const data: characterService.CharacterData = req.body;
+  const data = pickFields(req.body, CHARACTER_FIELDS);
 
   if (!data.name && !data.nickname) {
     return res.status(400).json({ error: "name or nickname is required" });
   }
 
   if (!(await assertEditorOrOwner(storyId, req, res))) return;
-  if (!checkCharacterTexts(data as Record<string, unknown>, res)) return;
+  if (!checkCharacterTexts(data, res)) return;
 
   const character = await characterService.createCharacter(storyId, req.user!.id, data);
   getIO()?.to(`story:${storyId}`).emit("character:new", character);
@@ -111,9 +116,10 @@ export const update = async (req: Request, res: Response) => {
 
   const meta = await assertCharacterAuthor(characterId, req, res);
   if (!meta) return;
-  if (!checkCharacterTexts(req.body as Record<string, unknown>, res)) return;
+  const data = pickFields(req.body, CHARACTER_FIELDS);
+  if (!checkCharacterTexts(data, res)) return;
 
-  const character = await characterService.updateCharacter(characterId, req.body);
+  const character = await characterService.updateCharacter(characterId, data);
   getIO()?.to(`story:${meta.storyId}`).emit("character:update", character);
   return res.json(character);
 };
