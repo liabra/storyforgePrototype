@@ -54,12 +54,12 @@ function avatarHue(name: string): number {
   return Math.abs(h) % 360;
 }
 
-type ContribOwner = { character?: CharacterFull | null; user?: { id: string; email: string; displayName?: string | null; color?: string | null } | null };
+type ContribOwner = { character?: CharacterFull | null; user?: { id: string; displayName?: string | null; pseudonym?: string | null; color?: string | null } | null };
 
 function contribAuthor(contrib: ContribOwner): string {
   if (contrib.character) return displayName(contrib.character);
   if (contrib.user?.displayName) return contrib.user.displayName;
-  if (contrib.user?.email) return contrib.user.email?.split("@")[0] ?? "Anonyme";
+  if (contrib.user?.pseudonym) return contrib.user.pseudonym;
   return "Anonyme";
 }
 
@@ -2651,7 +2651,7 @@ export default function App() {
                               {char.shortDescription && <p style={s.charDesc}>{char.shortDescription}</p>}
                               {char.user && (
                                 <p style={{ fontSize: "0.7rem", color: C.textMuted, margin: "0.25rem 0 0", fontStyle: "italic" }}>
-                                  Créé par {char.user.displayName || char.user.email?.split("@")[0] || char.user.pseudonym || "Joueur"}
+                                  Créé par {char.user.displayName || char.user.pseudonym || "Joueur"}
                                 </p>
                               )}
                             </div>

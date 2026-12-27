@@ -8,10 +8,25 @@
  * Clé      : process.env.GEMINI_API_KEY
  */
 
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import prisma from "../prisma/client";
+import { ContentStatus, SceneStatus } from "../generated/prisma/client";
+import { generateText } from "./gemini.service";
 
 export type GmMode = "twist" | "nudge" | "ending_hint";
+
+/** Pourquoi le MJ n'intervient pas. Ne doit jamais être affiché comme de la narration. */
+export type GmSkipReason =
+  | "inactive"             // scène/histoire introuvable, terminée ou archivée
+  | "weak_context"         // pas assez de matière narrative
+  | "cooldown"             // deux appels trop rapprochés
+  | "no_new_contribution"  // rien de neuf depuis la dernière intervention
+  | "no_usable_response";  // réponse vide ou tronquée
+
+export type GmResult =
+  | { status: "ok"; text: string }
+  | { status: "skipped"; reason: GmSkipReason };
+
+const skipped = (reason: GmSkipReason): GmResult => ({ status: "skipped", reason });
 
 // ── Prompt système V2 ──────────────────────────────────────────────────────────
 
@@ -92,35 +107,29 @@ const GM_COOLDOWN_MS = 10_000; // 10 secondes minimum entre deux appels
 
 interface CooldownEntry {
   lastCallAt: number;
-  contribCountAtLastCall: number;
+  lastContributionId: string;
 }
 
 const cooldownMap = new Map<string, CooldownEntry>();
 
 /**
- * Vérifie si un appel GM est autorisé pour cette scène.
- * Retourne null si OK, ou un message d'erreur si le cooldown est actif
- * ou si aucune nouvelle contribution n'a été ajoutée depuis le dernier appel.
+ * Compare la dernière contribution, et non un nombre : un compteur issu d'une
+ * liste plafonnée bloquait définitivement le MJ après 15 contributions.
  */
-function checkCooldown(sceneId: string, currentContribCount: number): string | null {
+function checkCooldown(
+  sceneId: string,
+  latestContributionId: string
+): "cooldown" | "no_new_contribution" | null {
   const entry = cooldownMap.get(sceneId);
   if (!entry) return null;
-
-  const elapsed = Date.now() - entry.lastCallAt;
-  if (elapsed < GM_COOLDOWN_MS) {
-    const remaining = Math.ceil((GM_COOLDOWN_MS - elapsed) / 1000);
-    return `Le maître du jeu se repose encore… (${remaining}s)`;
-  }
-
-  if (currentContribCount <= entry.contribCountAtLastCall) {
-    return "Le maître du jeu attend que la scène progresse avant d'intervenir à nouveau.";
-  }
-
+  if (Date.now() - entry.lastCallAt < GM_COOLDOWN_MS) return "cooldown";
+  if (entry.lastContributionId === latestContributionId) return "no_new_contribution";
   return null;
 }
 
-function recordCooldown(sceneId: string, contribCount: number): void {
-  cooldownMap.set(sceneId, { lastCallAt: Date.now(), contribCountAtLastCall: contribCount });
+/** Oublie l'état d'une scène (terminée ou supprimée). */
+export function clearGmState(sceneId: string): void {
+  cooldownMap.delete(sceneId);
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -181,56 +190,41 @@ export function selectGmMode(contribCount: number): GmMode {
   return Math.random() < 0.5 ? "twist" : "nudge";
 }
 
-export const WEAK_CONTEXT_MSG =
-  "Le maître du jeu a besoin d'un peu plus de matière pour intervenir.";
-
-const GM_FALLBACKS = [
-  "Un courant d'air froid traverse la pièce, sans qu'on sache d'où il vient.",
-  "Un bruit sourd résonne au loin, puis plus rien.",
-  "Quelque chose grince, juste hors de vue.",
-  "Une ombre passe, trop vite pour qu'on la reconnaisse.",
-];
-
-function pickGmFallback(): string {
-  return GM_FALLBACKS[Math.floor(Math.random() * GM_FALLBACKS.length)];
-}
-
 /**
- * Valide que la réponse est une phrase grammaticalement complète.
- * Règle : doit se terminer par . ! ou ? (en ignorant espaces/guillemets finaux).
+ * Contrôle minimal de forme. La troncature est déjà détectée via finishReason
+ * (voir gemini.service).
  */
 function isResponseComplete(text: string): boolean {
   const trimmed = text.trim();
   if (trimmed.length < 12) return false;
-  // Rejeter les phrases qui commencent par une conjonction sans contexte
-  const badStarts = /^(mais|car|donc|or|ni|et|pourtant|cependant|alors|ainsi|puis)\b/i;
-  if (badStarts.test(trimmed)) return false;
-  // Accepter si se termine par ponctuation forte ou ellipse
-  if (/[.!?…]["""'»)]*\s*$/.test(trimmed)) return true;
-  // Accepter si phrase longue et complète (sujet + verbe implicite)
-  if (trimmed.length >= 25) return true;
-  return false;
+  return /[.!?…]["'»)]*\s*$/.test(trimmed) || trimmed.length >= 25;
 }
 
 // ── Fonction principale ────────────────────────────────────────────────────────
 
+/** Contributions envoyées à Gemini. Ne jamais s'en servir comme compteur de la scène. */
+const CONTEXT_CONTRIB_LIMIT = 15;
+
 export async function generateGmSuggestion(
   sceneId: string,
   mode: GmMode
-): Promise<string> {
+): Promise<GmResult> {
   const scene = await prisma.scene.findUnique({
     where: { id: sceneId },
     select: {
       title: true,
       description: true,
-      story: { select: { title: true, description: true } },
+      status: true,
+      story: { select: { title: true, description: true, status: true, isArchived: true } },
       characters: {
         select: { name: true, nickname: true, role: true, shortDescription: true },
       },
       contributions: {
+        where: { modStatus: { not: "BLOCKED" } },
         orderBy: { createdAt: "desc" },
-        take: 15,
+        take: CONTEXT_CONTRIB_LIMIT,
         select: {
+          id: true,
           content: true,
           character: { select: { name: true, nickname: true } },
           user: { select: { displayName: true } },
@@ -239,18 +233,27 @@ export async function generateGmSuggestion(
     },
   });
 
-  if (!scene) throw new Error("Scène introuvable");
+  if (
+    !scene ||
+    scene.status !== SceneStatus.ACTIVE ||
+    scene.story.status !== ContentStatus.ACTIVE ||
+    scene.story.isArchived
+  ) {
+    return skipped("inactive");
+  }
 
   if (!hasEnoughNarrativeMatter(scene.description ?? null, scene.contributions)) {
-    console.log(`[ai.service] matière narrative insuffisante — appel Gemini annulé`);
-    return WEAK_CONTEXT_MSG;
+    return skipped("weak_context");
   }
 
-  const cooldownError = checkCooldown(sceneId, scene.contributions.length);
-  if (cooldownError) {
-    console.log(`[ai.service] cooldown actif — ${cooldownError}`);
-    return cooldownError;
-  }
+  // Non vide : garanti par hasEnoughNarrativeMatter
+  const latestContributionId = scene.contributions[0].id;
+  const blocked = checkCooldown(sceneId, latestContributionId);
+  if (blocked) return skipped(blocked);
+
+  const totalContribs = await prisma.contribution.count({
+    where: { sceneId, modStatus: { not: "BLOCKED" } },
+  });
 
   // Contributions en ordre chronologique (les plus récentes en dernier)
   const orderedContribs = [...scene.contributions].reverse();
@@ -271,7 +274,7 @@ export async function generateGmSuggestion(
     })
     .join("\n");
 
-  const phase = narrativePhase(scene.contributions.length);
+  const phase = narrativePhase(totalContribs);
 
   // Assemblage du contexte structuré
   const storySection = [
@@ -300,33 +303,16 @@ export async function generateGmSuggestion(
     "\n\n"
   );
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY manquante dans l'environnement");
+  const raw = await generateText({ label: "gm", system: SYSTEM_PROMPT, prompt: contextBlock });
+  if (!raw) return skipped("no_usable_response");
 
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({
-    model: "gemini-3.6-flash",
-    systemInstruction: SYSTEM_PROMPT,
-    generationConfig: {
-      maxOutputTokens: 180,
-      temperature: 0.85,
-    },
-  });
-
-  const result = await model.generateContent(contextBlock);
-  const raw = result.response.text().trim();
   const text = truncateToTwoSentences(raw);
+  if (!isResponseComplete(text)) return skipped("no_usable_response");
 
-  recordCooldown(sceneId, scene.contributions.length);
+  cooldownMap.set(sceneId, { lastCallAt: Date.now(), lastContributionId: latestContributionId });
+  console.log(`[ai.service] GM (${mode}) scène ${sceneId} : intervention générée`);
 
-  if (!isResponseComplete(text)) {
-    console.warn(`[ai.service] réponse tronquée rejetée : "${text.slice(0, 60)}…"`);
-    return pickGmFallback();
-  }
-
-  console.log(`[ai.service] GM (${mode}) scène ${sceneId} : ${text.slice(0, 80)}…`);
-
-  return text || pickGmFallback();
+  return { status: "ok", text };
 }
 
 export async function generateOpeningLine(
@@ -334,15 +320,6 @@ export async function generateOpeningLine(
   storyDescription: string | null,
   genre?: string
 ): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return "";
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({
-    model: "gemini-3.6-flash",
-    generationConfig: { maxOutputTokens: 120, temperature: 0.95 },
-  });
-
   const prompt = `Tu es le narrateur d'un jeu de fiction collaborative.
 Histoire : "${storyTitle}"${storyDescription ? `\nContexte : ${storyDescription}` : ""}${genre ? `\nGenre : ${genre}` : ""}
 
@@ -357,11 +334,10 @@ Cette phrase doit :
 Réponds UNIQUEMENT avec cette phrase, sans guillemets, sans explication.`;
 
   try {
-    const result = await model.generateContent(prompt);
-    const text = result.response.text().trim();
-    if (text.length > 5) return text;
-    return "";
-  } catch {
+    const text = await generateText({ label: "opening", prompt });
+    return text && text.length > 5 ? text : "";
+  } catch (err) {
+    console.error("[ai.service] échec de la phrase d'ouverture:", err);
     return "";
   }
 }

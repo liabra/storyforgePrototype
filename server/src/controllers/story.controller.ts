@@ -4,7 +4,19 @@ import * as participantService from "../services/participant.service";
 import { ContentStatus, ParticipantRole, StoryVisibility } from "../generated/prisma/client";
 import { getIO } from "../socket";
 import { moderateText, MOD_REFUSED } from "../services/moderation.service";
+import { oneOf, pickFields, requiredText, text } from "../utils/input";
 import { extractFragmentsFromStory } from "../services/world.service";
+import { getSceneIdsByStory } from "../services/scene.service";
+import { cleanupScenes } from "../services/gm.scheduler";
+
+/** Seuls champs d'une histoire modifiables par son propriétaire (l'archivage a sa propre route). */
+const STORY_UPDATE_FIELDS = {
+  title: requiredText,
+  description: text,
+  genre: text,
+  status: oneOf(...Object.values(ContentStatus)),
+  visibility: oneOf(...Object.values(StoryVisibility)),
+};
 
 const getSingleParam = (value: string | string[] | undefined): string => {
   if (!value) throw new Error("Missing route parameter");
@@ -67,7 +79,7 @@ export const update = async (req: Request, res: Response) => {
   if (req.body.description && !moderateText(req.body.description, "story.description").isAllowed)
     return res.status(400).json({ error: MOD_REFUSED });
 
-  const story = await storyService.updateStory(storyId, req.body);
+  const story = await storyService.updateStory(storyId, pickFields(req.body, STORY_UPDATE_FIELDS));
   const io = getIO();
 
   if (req.body.status !== undefined) {
@@ -80,6 +92,8 @@ export const update = async (req: Request, res: Response) => {
 
     // Quand une histoire se termine → extraction World Memory en arrière-plan
     if (req.body.status === "DONE") {
+      cleanupScenes(await getSceneIdsByStory(storyId));
+
       extractFragmentsFromStory(storyId).catch((err) =>
         console.error("[world] Erreur extraction post-histoire :", err)
       );
@@ -111,7 +125,9 @@ export const remove = async (req: Request, res: Response) => {
     return res.status(403).json({ error: "Seul le propriétaire peut supprimer cette histoire" });
   }
 
+  const sceneIds = await getSceneIdsByStory(storyId); // avant la suppression en cascade
   await storyService.deleteStory(storyId);
+  cleanupScenes(sceneIds);
   return res.status(204).send();
 };
 
@@ -149,6 +165,7 @@ export const archive = async (req: Request, res: Response) => {
   }
 
   const story = await storyService.archiveStory(storyId);
+  cleanupScenes(await getSceneIdsByStory(storyId));
   return res.json(story);
 };
 

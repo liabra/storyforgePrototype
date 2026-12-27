@@ -73,7 +73,7 @@ export interface Contribution {
   characterId?: string | null;
   character?: CharacterFull | null;
   userId?: string | null;
-  user?: { id: string; email: string; displayName?: string | null; color?: string | null } | null;
+  user?: { id: string; displayName?: string | null; pseudonym?: string | null; color?: string | null } | null;
   modStatus: string;
   createdAt: string;
 }
@@ -102,7 +102,7 @@ export interface Character {
   id: string;
   storyId: string;
   userId?: string | null;
-  user?: { id: string; displayName?: string | null; email?: string | null; pseudonym?: string | null } | null;
+  user?: { id: string; displayName?: string | null; pseudonym?: string | null } | null;
   name?: string;
   nickname?: string;
   role?: string;

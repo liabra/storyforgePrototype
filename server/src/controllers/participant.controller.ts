@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import * as participantService from "../services/participant.service";
+import { checkStoryReadAccess } from "../services/story.service";
 import prisma from "../prisma/client";
 import { ParticipantRole } from "../generated/prisma/client";
 import { getIO } from "../socket";
@@ -11,8 +12,17 @@ const p = (v: string | string[]): string => (Array.isArray(v) ? v[0] : v);
 
 export const list = async (req: Request, res: Response): Promise<void> => {
   try {
-    const participants = await participantService.getParticipants(p(req.params.storyId));
-    res.json(participants);
+    const storyId = p(req.params.storyId);
+    const access = await checkStoryReadAccess(storyId, req.user!.id);
+    if (access === "not_found") { res.status(404).json({ error: "Histoire introuvable" }); return; }
+    if (access === "forbidden") { res.status(403).json({ error: "Cette histoire est privée" }); return; }
+
+    const participants = await participantService.getParticipants(storyId);
+
+    // Les emails ne sont utiles qu'au propriétaire, qui gère les invitations
+    const role = await participantService.getUserRole(storyId, req.user!.id);
+    if (role === ParticipantRole.OWNER) { res.json(participants); return; }
+    res.json(participants.map((pt) => ({ ...pt, user: { ...pt.user, email: null } })));
   } catch (err: unknown) {
     res.status(500).json({ error: (err as Error).message });
   }

@@ -1,17 +1,18 @@
 import prisma from "../prisma/client";
+import { publicUserSelect } from "./publicUser";
 
 export type CharacterData = {
-  name?: string;
-  nickname?: string;
-  role?: string;
-  shortDescription?: string;
-  appearance?: string;
-  outfit?: string;
-  accessories?: string;
-  personality?: string;
-  traits?: string;
-  faction?: string;
-  visualNotes?: string;
+  name?: string | null;
+  nickname?: string | null;
+  role?: string | null;
+  shortDescription?: string | null;
+  appearance?: string | null;
+  outfit?: string | null;
+  accessories?: string | null;
+  personality?: string | null;
+  traits?: string | null;
+  faction?: string | null;
+  visualNotes?: string | null;
 };
 
 /** Include commun : scènes + auteur. */
@@ -20,9 +21,7 @@ const characterInclude = {
     select: { id: true, title: true, order: true, status: true } as const,
     orderBy: { order: "asc" } as const,
   },
-  user: {
-    select: { id: true, displayName: true, email: true } as const,
-  },
+  user: publicUserSelect,
 };
 
 export const getCharactersByStory = (storyId: string) =>
@@ -51,6 +50,13 @@ export const updateCharacter = (id: string, data: CharacterData) => {
     data: { name, nickname, role, shortDescription, appearance, outfit, accessories, personality, traits, faction, visualNotes },
     include: characterInclude,
   });
+};
+
+/** Vrai si tous les personnages appartiennent à cette histoire. */
+export const allCharactersInStory = async (characterIds: string[], storyId: string): Promise<boolean> => {
+  const unique = [...new Set(characterIds)];
+  if (unique.length === 0) return true;
+  return (await prisma.character.count({ where: { id: { in: unique }, storyId } })) === unique.length;
 };
 
 export const deleteCharacter = (id: string) =>

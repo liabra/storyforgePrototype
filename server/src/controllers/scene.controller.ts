@@ -5,15 +5,29 @@ import * as participantService from "../services/participant.service";
 import * as activityService from "../services/activity.service";
 import * as storyService from "../services/story.service";
 import { getIO } from "../socket";
-import { ContentStatus, ParticipantRole, SceneMode } from "../generated/prisma/client";
+import { ContentStatus, ParticipantRole, SceneMode, SceneStatus } from "../generated/prisma/client";
 import { extractFragmentsFromStory, getWorldSeed } from "../services/world.service";
 import { generateOpeningLine } from "../services/ai.service";
+import { cleanupScene } from "../services/gm.scheduler";
 import prisma from "../prisma/client";
+import { allCharactersInStory } from "../services/character.service";
 import { moderateText, MOD_REFUSED } from "../services/moderation.service";
+import { integer, oneOf, pickFields, requiredText, text } from "../utils/input";
 
 const getSingleParam = (value: string | string[] | undefined): string => {
   if (!value) throw new Error("Missing route parameter");
   return Array.isArray(value) ? value[0] : value;
+};
+
+/** Seuls champs d'une scène modifiables par son propriétaire. */
+const SCENE_UPDATE_FIELDS = {
+  title: requiredText,
+  description: text,
+  order: integer(0, 100_000),
+  status: oneOf(...Object.values(SceneStatus)),
+  visibilityMode: oneOf("last", "all", "none"),
+  visibleCount: integer(1, 1000),
+  mode: oneOf(...Object.values(SceneMode)),
 };
 
 /** Vérifie que l'utilisateur a au moins le rôle EDITOR sur cette histoire. */
@@ -120,7 +134,7 @@ export const create = async (req: Request, res: Response) => {
           where: { id: scene.id },
           data: { openingLine: line },
         });
-        console.log(`[scene] Graine d'ouverture stockée : "${line.slice(0, 60)}"`);
+        console.log(`[scene] Graine d'ouverture stockée`);
       }
     }).catch(console.error);
   }
@@ -195,7 +209,7 @@ export const createUnderChapter = async (req: Request, res: Response) => {
           where: { id: scene.id },
           data: { openingLine: line },
         });
-        console.log(`[scene] Graine d'ouverture stockée : "${line.slice(0, 60)}"`);
+        console.log(`[scene] Graine d'ouverture stockée`);
       }
     }).catch(console.error);
   }
@@ -218,12 +232,13 @@ export const update = async (req: Request, res: Response) => {
   if (!storyId) return res.status(404).json({ error: "Scène introuvable" });
   if (!await assertOwner(storyId, req, res)) return;
 
-  if (req.body.title && !moderateText(req.body.title, "scene.title").isAllowed)
+  const updateData: Parameters<typeof sceneService.updateScene>[1] = pickFields(req.body, SCENE_UPDATE_FIELDS);
+
+  if (updateData.title && !moderateText(updateData.title, "scene.title").isAllowed)
     return res.status(400).json({ error: MOD_REFUSED });
-  if (req.body.description && !moderateText(req.body.description, "scene.description").isAllowed)
+  if (updateData.description && !moderateText(updateData.description, "scene.description").isAllowed)
     return res.status(400).json({ error: MOD_REFUSED });
 
-  const updateData = { ...req.body };
   if (updateData.mode === SceneMode.TURN) {
     const eligible = await prisma.storyParticipant.findMany({
       where: { storyId, role: { in: [ParticipantRole.OWNER, ParticipantRole.EDITOR] } },
@@ -247,6 +262,8 @@ export const update = async (req: Request, res: Response) => {
   }
 
   if (updateData.status !== undefined) {
+    if (updateData.status !== "ACTIVE") cleanupScene(id);
+
     // Phase A : payload contient storyId (plus chapterId)
     io?.to(`story:${storyId}`).emit("scene:statusUpdate", {
       sceneId: id,
@@ -277,6 +294,7 @@ export const remove = async (req: Request, res: Response) => {
   if (!await assertOwner(storyId, req, res)) return;
 
   await sceneService.deleteScene(id);
+  cleanupScene(id);
   const io = getIO();
   // Phase A : payload contient storyId (plus chapterId)
   io?.to(`story:${storyId}`).emit("scene:delete", { sceneId: id, storyId });
@@ -297,13 +315,16 @@ export const generateImage = async (req: Request, res: Response) => {
 export const updateCharacters = async (req: Request, res: Response) => {
   const id = getSingleParam(req.params.id);
   const { characterIds } = req.body;
-  if (!Array.isArray(characterIds)) {
-    return res.status(400).json({ error: "characterIds must be an array" });
+  if (!Array.isArray(characterIds) || !characterIds.every((c) => typeof c === "string")) {
+    return res.status(400).json({ error: "characterIds must be an array of strings" });
   }
 
   const storyId = await participantService.getStoryIdByScene(id);
   if (!storyId) return res.status(404).json({ error: "Scène introuvable" });
   if (!await assertEditorOrOwner(storyId, req, res)) return;
+  if (!await allCharactersInStory(characterIds, storyId)) {
+    return res.status(400).json({ error: "Ces personnages n'appartiennent pas à cette histoire" });
+  }
 
   const scene = await sceneService.updateSceneCharacters(id, characterIds);
 

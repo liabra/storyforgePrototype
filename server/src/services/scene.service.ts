@@ -1,7 +1,8 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import prisma from "../prisma/client";
 import { SceneMode, SceneStatus } from "../generated/prisma/client";
 import { generateImage } from "./image.service";
+import { generateText } from "./gemini.service";
+import { publicUserSelect } from "./publicUser";
 
 const characterSelect = {
   select: { id: true, name: true, nickname: true },
@@ -22,6 +23,11 @@ export const getScenesByStory = (storyId: string) =>
       _count: { select: { contributions: true } },
     },
   });
+
+export const getSceneIdsByStory = async (storyId: string): Promise<string[]> => {
+  const scenes = await prisma.scene.findMany({ where: { storyId }, select: { id: true } });
+  return scenes.map((s) => s.id);
+};
 
 // Conservé en Phase A pour la compatibilité des anciennes routes /chapters/:id/scenes
 export const getScenesByChapter = (chapterId: string) =>
@@ -44,7 +50,7 @@ export const getSceneWithContributions = (sceneId: string) =>
         orderBy: { createdAt: "asc" },
         include: {
           character: charFullSelect,
-          user: { select: { id: true, email: true, displayName: true, color: true } },
+          user: publicUserSelect,
         },
       },
     },
@@ -71,7 +77,7 @@ export const updateScene = (
   id: string,
   data: {
     title?: string;
-    description?: string;
+    description?: string | null;
     order?: number;
     imageUrl?: string;
     status?: SceneStatus;
@@ -164,16 +170,13 @@ export const suggestSceneIdea = async (
     .join("\n");
 
   try {
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
-    const model = genAI.getGenerativeModel({
-      model: "gemini-3.6-flash",
-      systemInstruction:
+    const text = await generateText({
+      label: "scene-idea",
+      system:
         "Tu es un assistant créatif pour les auteurs. Tu proposes des idées courtes et inspirantes, sans jamais écrire à leur place. Réponds en une seule phrase courte (max 2 lignes).",
-      generationConfig: { maxOutputTokens: 120, temperature: 0.9 },
+      prompt,
     });
-    const result = await model.generateContent(prompt);
-    const text = result.response.text().trim();
-    return text || "Aucune idée générée.";
+    return text ?? "Aucune idée pour l'instant — réessaie dans un instant.";
   } catch (err) {
     console.error("[suggestSceneIdea] échec Gemini:", err);
     return "Aucune idée pour l'instant — réessaie dans un instant.";

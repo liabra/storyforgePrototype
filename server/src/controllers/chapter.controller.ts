@@ -6,6 +6,15 @@ import * as storyService from "../services/story.service";
 import { ContentStatus, ParticipantRole } from "../generated/prisma/client";
 import { getIO } from "../socket";
 import { moderateText, MOD_REFUSED } from "../services/moderation.service";
+import { integer, oneOf, pickFields, requiredText, text } from "../utils/input";
+
+/** Seuls champs d'un chapitre modifiables. */
+const CHAPTER_UPDATE_FIELDS = {
+  title: requiredText,
+  description: text,
+  order: integer(0, 100_000),
+  status: oneOf(...Object.values(ContentStatus)),
+};
 
 const getSingleParam = (value: string | string[] | undefined): string => {
   if (!value) throw new Error("Missing route parameter");
@@ -72,7 +81,7 @@ export const update = async (req: Request, res: Response) => {
   if (req.body.description && !moderateText(req.body.description, "chapter.description").isAllowed)
     return res.status(400).json({ error: MOD_REFUSED });
 
-  const chapter = await chapterService.updateChapter(id, req.body);
+  const chapter = await chapterService.updateChapter(id, pickFields(req.body, CHAPTER_UPDATE_FIELDS));
 
   if (req.body.status !== undefined) {
     const storyTitle = await storyService.getStoryTitle(storyId);

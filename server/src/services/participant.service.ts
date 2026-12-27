@@ -2,7 +2,7 @@ import prisma from "../prisma/client";
 import { ParticipantRole } from "../generated/prisma/client";
 
 const participantInclude = {
-  user: { select: { id: true, email: true, displayName: true, color: true } },
+  user: { select: { id: true, email: true, pseudonym: true, displayName: true, color: true } },
 } as const;
 
 export const getParticipants = (storyId: string) =>

@@ -5,6 +5,7 @@ import * as storyService from "../services/story.service";
 import * as activityService from "../services/activity.service";
 import { getIO } from "../socket";
 import prisma from "../prisma/client";
+import { allCharactersInStory } from "../services/character.service";
 import { onNewContribution } from "../services/gm.scheduler";
 import { ContentStatus, SceneMode, SceneStatus, ParticipantRole } from "../generated/prisma/client";
 import { moderateText, MOD_REFUSED } from "../services/moderation.service";
@@ -74,6 +75,10 @@ export const create = async (req: Request, res: Response) => {
     if (scene.mode === SceneMode.TURN && scene.currentTurnUserId !== req.user.id) {
       return res.status(403).json({ error: "Ce n'est pas votre tour d'écrire" });
     }
+  }
+
+  if (characterId && !(typeof characterId === "string" && await allCharactersInStory([characterId], storyId))) {
+    return res.status(400).json({ error: "Ce personnage n'appartient pas à cette histoire" });
   }
 
   const contribution = await contributionService.createContribution(sceneId, {
