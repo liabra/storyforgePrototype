@@ -15,6 +15,7 @@ import adminRoutes from "./admin.routes";
 import notificationRoutes from "./notification.routes";
 import aiRoutes from "./ai.routes";
 import worldRoutes from "./world.routes";
+import gmRoutes from "./gm.routes";
 
 const BATTLE_ENABLED = false; // [BATTLE] masqué temporairement — repasser BATTLE_ENABLED à true pour réactiver
 
@@ -39,5 +40,6 @@ router.use(adminRoutes);
 router.use(notificationRoutes);
 router.use(aiRoutes);
 router.use(worldRoutes);
+router.use(gmRoutes);
 
 export default router;

@@ -22,6 +22,30 @@ export interface Story {
   visibility: StoryVisibility;
   isArchived?: boolean;
   finalIllustration?: string | null;
+  gmPresence?: GmPresence;
+}
+
+// ── Maître du Jeu
+export type GmPresence = "OFF" | "DISCREET" | "PRESENT";
+export type GmNoteKind = "THREAD" | "OBJECT" | "PROMISE" | "CONSEQUENCE" | "SEED";
+export type GmNoteStatus = "OPEN" | "RESOLVED" | "DISMISSED";
+
+export interface GmIntervention {
+  id: string;
+  sceneId: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface GmNote {
+  id: string;
+  kind: GmNoteKind;
+  label: string;
+  detail: string;
+  status: GmNoteStatus;
+  editedByOwner: boolean;
+  updatedAt: string;
+  scene: { title: string } | null;
 }
 
 export interface PublicStory {
@@ -95,6 +119,7 @@ export interface Scene {
   chapterId?: string | null; // Phase A : conservé temporairement, nullable
   characters: CharacterRef[];
   contributions?: Contribution[];
+  gmInterventions?: GmIntervention[];
   _count?: { contributions: number };
 }
 
@@ -388,11 +413,19 @@ export const api = {
       request<Story>(`/stories/${id}`, { method: "PUT", body: JSON.stringify({ status }) }),
     updateVisibility: (id: string, visibility: StoryVisibility) =>
       request<Story>(`/stories/${id}`, { method: "PUT", body: JSON.stringify({ visibility }) }),
+    updateGmPresence: (id: string, gmPresence: GmPresence) =>
+      request<Story>(`/stories/${id}`, { method: "PUT", body: JSON.stringify({ gmPresence }) }),
     generateIllustration: (id: string) =>
       request<{ finalIllustration: string }>(`/stories/${id}/generate-illustration`, { method: "POST" }),
     archive: (id: string) => request<Story>(`/stories/${id}/archive`, { method: "PATCH" }),
     unarchive: (id: string) => request<Story>(`/stories/${id}/unarchive`, { method: "PATCH" }),
     delete: (id: string) => request<void>(`/stories/${id}`, { method: "DELETE" }),
+  },
+  gm: {
+    listNotes: (storyId: string) => request<GmNote[]>(`/stories/${storyId}/gm-notes`),
+    updateNote: (id: string, data: { label?: string; detail?: string; status?: GmNoteStatus }) =>
+      request<GmNote>(`/gm-notes/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    deleteIntervention: (id: string) => request<void>(`/gm-interventions/${id}`, { method: "DELETE" }),
   },
   chapters: {
     list: (storyId: string) => request<Chapter[]>(`/stories/${storyId}/chapters`),

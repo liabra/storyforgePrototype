@@ -6,7 +6,7 @@ vi.mock("@google/genai", () => ({
   ThinkingLevel: { MINIMAL: "MINIMAL", LOW: "LOW" },
 }));
 
-import { generateText } from "../src/services/gemini.service";
+import { generateJson, generateText } from "../src/services/gemini.service";
 
 const reply = (text: string | undefined, finishReason = "STOP") => ({ text, candidates: [{ finishReason }] });
 const call = () => generateText({ label: "test", prompt: "p" });
@@ -55,5 +55,23 @@ describe("generateText", () => {
   it("échoue clairement sans clé d'API", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
     await expect(call()).rejects.toThrow("GEMINI_API_KEY");
+  });
+});
+
+describe("generateJson", () => {
+  const callJson = () => generateJson({ label: "t", prompt: "p", jsonSchema: { type: "object" } });
+  beforeEach(() => {
+    vi.stubEnv("GEMINI_API_KEY", "cle-de-test");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  it("demande du JSON et le décode", async () => {
+    generateContent.mockResolvedValue(reply('{"speak":true}'));
+    expect(await callJson()).toEqual({ speak: true });
+    expect(generateContent.mock.calls[0][0].config.responseMimeType).toBe("application/json");
+  });
+  it.each([["illisible", reply("{oups")], ["tronqué", reply('{"a":1}', "MAX_TOKENS")]])("retourne null si %s", async (_l, r) => {
+    generateContent.mockResolvedValue(r);
+    expect(await callJson()).toBeNull();
   });
 });

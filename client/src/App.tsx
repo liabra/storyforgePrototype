@@ -28,8 +28,11 @@ import { scenePresenceLabel } from "./presence";
 import { PresenceAvatar } from "./PresenceAvatar";
 import { ToastContainer } from "./Toast";
 import type { ToastItem } from "./Toast";
-import type { AppNotification } from "./api";
+import type { AppNotification, GmIntervention, GmPresence } from "./api";
 import SceneReader from "./SceneReader";
+import GmBubble from "./gm/GmBubble";
+import GmNotebook from "./gm/GmNotebook";
+import { buildTimeline } from "./gm/timeline";
 import WorldMap from "./WorldMap";
 import { ReportModal } from "./ReportModal";
 import AdminPage from "./AdminPage";
@@ -272,6 +275,7 @@ export default function App() {
   const [reportTarget, setReportTarget] = useState<{ targetType: "CONTRIBUTION" | "BATTLE_MOVE" | "STORY"; targetId: string } | null>(null);
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [suggestingIdea, setSuggestingIdea] = useState(false);
+  const [showGmNotebook, setShowGmNotebook] = useState(false);
   const [gmSuggestion, setGmSuggestion] = useState<string | null>(null);
 
   // Characters
@@ -619,8 +623,22 @@ export default function App() {
       });
     };
 
-    const onGmIntervention = ({ text }: { text: string }) => {
-      setGmSuggestion(text);
+    // Avec id : intervention enregistrée, affichée au fil de la scène.
+    // Sans id : phrase d'ouverture ou écho du monde, affichés dans l'encart.
+    const onGmIntervention = (payload: { text: string } | GmIntervention) => {
+      if (!("id" in payload)) {
+        setGmSuggestion(payload.text);
+        return;
+      }
+      setSelectedScene((s) => {
+        if (!s || s.id !== payload.sceneId) return s;
+        const known = s.gmInterventions ?? [];
+        return known.some((g) => g.id === payload.id) ? s : { ...s, gmInterventions: [...known, payload] };
+      });
+    };
+
+    const onGmInterventionDelete = ({ id }: { id: string }) => {
+      setSelectedScene((s) => s ? { ...s, gmInterventions: s.gmInterventions?.filter((g) => g.id !== id) } : s);
     };
 
     socket.on("contribution:new", onContribNew);
@@ -629,6 +647,7 @@ export default function App() {
     socket.on("typing:start", onTypingStart);
     socket.on("typing:stop", onTypingStop);
     socket.on("gm_intervention", onGmIntervention);
+    socket.on("gm_intervention:delete", onGmInterventionDelete);
 
     return () => {
       socket.emit("presence:scene:leave", { sceneId: selectedScene.id });
@@ -639,6 +658,7 @@ export default function App() {
       socket.off("typing:start", onTypingStart);
       socket.off("typing:stop", onTypingStop);
       socket.off("gm_intervention", onGmIntervention);
+      socket.off("gm_intervention:delete", onGmInterventionDelete);
       // Nettoyer les timers d'auto-expiration
       Object.values(typingTimersRef.current).forEach(clearTimeout);
       typingTimersRef.current = {};
@@ -898,7 +918,7 @@ export default function App() {
     if (selectedScene && !spectatorView) {
       contribEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [selectedScene?.contributions?.length]);
+  }, [selectedScene?.contributions?.length, selectedScene?.gmInterventions?.length]);
 
   // ── Select story
   const handleSelectStory = async (story: Story) => {
@@ -1227,6 +1247,28 @@ export default function App() {
       const id = ++toastIdRef.current;
       return [...prev, { id, type: "scene" as const, message: label }].slice(-5);
     });
+  };
+
+  // ── Maître du Jeu : présence et retrait d'une intervention (OWNER)
+  const handleGmPresence = async (gmPresence: GmPresence) => {
+    if (!selectedStory) return;
+    try {
+      const updated = await api.stories.updateGmPresence(selectedStory.id, gmPresence);
+      setSelectedStory((s) => s?.id === updated.id ? { ...s, gmPresence: updated.gmPresence } : s);
+      setStories((p) => p.map((s) => s.id === updated.id ? { ...s, gmPresence: updated.gmPresence } : s));
+    } catch (err: unknown) {
+      addErrorToast(err);
+    }
+  };
+
+  const handleDeleteIntervention = async (id: string) => {
+    if (!window.confirm("Retirer cette intervention du Maître du Jeu ?")) return;
+    try {
+      await api.gm.deleteIntervention(id);
+      setSelectedScene((s) => s ? { ...s, gmInterventions: s.gmInterventions?.filter((g) => g.id !== id) } : s);
+    } catch (err: unknown) {
+      addErrorToast(err);
+    }
   };
 
   // ── Archive / Restaurer / Supprimer (OWNER)
@@ -2442,6 +2484,24 @@ export default function App() {
                   )}
                 </div>
                 {selectedStory.description && <p style={s.pageDesc}>{selectedStory.description}</p>}
+                {myRole === "OWNER" && !selectedStory.isArchived && (
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
+                    <label htmlFor="gm-presence" style={{ fontSize: "0.85rem", color: C.textSub }}>🎭 Maître du Jeu</label>
+                    <select
+                      id="gm-presence"
+                      style={s.selectDark}
+                      value={selectedStory.gmPresence ?? "DISCREET"}
+                      onChange={(e) => handleGmPresence(e.target.value as GmPresence)}
+                    >
+                      <option value="OFF">Absent</option>
+                      <option value="DISCREET">Discret</option>
+                      <option value="PRESENT">Présent</option>
+                    </select>
+                    <button style={{ ...s.btnGhost, fontSize: "0.78rem", padding: "0.35rem 0.7rem" }} onClick={() => setShowGmNotebook(true)}>
+                      📓 Son carnet
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* ── Illustration finale (histoire terminée) */}
@@ -3081,7 +3141,18 @@ export default function App() {
                     return <div style={s.contribEmpty}>{emptyMsg}</div>;
                   }
 
-                  return visible.map((contrib) => {
+                  return buildTimeline(visible, contribs, selectedScene.gmInterventions).map((item) => {
+                    if (item.type === "gm") {
+                      const { id, text } = item.intervention;
+                      return (
+                        <GmBubble
+                          key={id}
+                          text={text}
+                          onDelete={!spectatorView && myRole === "OWNER" ? () => handleDeleteIntervention(id) : undefined}
+                        />
+                      );
+                    }
+                    const contrib = item.contribution;
                     const ink = resolveInk(contrib);
                     const isOwn = !!currentUser && contrib.userId === currentUser.id;
                     const isEditing = editingContribId === contrib.id;
@@ -3483,6 +3554,10 @@ export default function App() {
         />
       )}
 
+      {showGmNotebook && selectedStory && myRole === "OWNER" && (
+        <GmNotebook storyId={selectedStory.id} storyTitle={selectedStory.title} onClose={() => setShowGmNotebook(false)} />
+      )}
+
       {showWorldMap && <WorldMap onClose={() => setShowWorldMap(false)} />}
 
       {showOnboarding && (
@@ -3525,7 +3600,7 @@ export default function App() {
             <div style={{ display: "flex", flexDirection: "column", gap: "0.9rem", marginBottom: "1.5rem" }}>
               {[
                 { icon: "✍️", text: "Écrivez librement — dialogues, actions, narration. Chacun joue son personnage." },
-                { icon: "🎭", text: "Un Maître du Jeu invisible observe et intervient parfois. Laissez-le vous surprendre." },
+                { icon: "🎭", text: "Un Maître du Jeu invisible observe et intervient parfois. Il retient ce que vous écrivez pour mieux vous surprendre." },
                 { icon: "🕯️", text: "La flamme en haut de la scène baisse au fil du temps. Quand elle vacille, l'histoire touche à sa fin." },
                 { icon: "🌍", text: "Ce que vous inventez entre dans la mémoire du monde. D'autres joueurs le retrouveront un jour." },
               ].map((item) => (

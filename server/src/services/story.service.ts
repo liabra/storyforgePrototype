@@ -1,5 +1,5 @@
 import prisma from "../prisma/client";
-import { ContentStatus, ParticipantRole, StoryVisibility } from "../generated/prisma/client";
+import { ContentStatus, GmPresence, ParticipantRole, StoryVisibility } from "../generated/prisma/client";
 import { generateImage } from "./image.service";
 
 export const getUserStories = (userId: string) =>
@@ -33,7 +33,7 @@ export const createStory = async (data: { title: string; description?: string; g
 
 export const updateStory = (
   id: string,
-  data: { title?: string; description?: string | null; genre?: string | null; status?: ContentStatus; visibility?: StoryVisibility }
+  data: { title?: string; description?: string | null; genre?: string | null; status?: ContentStatus; visibility?: StoryVisibility; gmPresence?: GmPresence }
 ) => prisma.story.update({ where: { id }, data });
 
 export const archiveStory = (id: string) =>

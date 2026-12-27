@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { Scene, Contribution } from "./api";
+import { buildTimeline } from "./gm/timeline";
 
 interface Props {
   scene: Scene;
@@ -26,6 +27,7 @@ function authorLabel(contrib: Contribution): string {
 
 export default function SceneReader({ scene, chapterTitle, storyTitle, onClose }: Props) {
   const contribs = scene.contributions ?? [];
+  const timeline = buildTimeline(contribs, contribs, scene.gmInterventions);
 
   // Fermer avec Escape
   useEffect(() => {
@@ -101,25 +103,32 @@ export default function SceneReader({ scene, chapterTitle, storyTitle, onClose }
           </p>
         ) : (
           <div>
-            {contribs.map((contrib, i) => (
-              <div key={contrib.id} style={{ marginBottom: "1.75rem" }}>
+            {timeline.map((item, i) => item.type === "gm" ? (
+              <p key={item.intervention.id} style={{
+                margin: "0 0 1.75rem", textAlign: "center", fontStyle: "italic",
+                fontSize: "1.02rem", lineHeight: 1.8, color: R.accent,
+              }}>
+                {item.intervention.text}
+              </p>
+            ) : (
+              <div key={item.contribution.id} style={{ marginBottom: "1.75rem" }}>
                 {/* Auteur discret */}
                 <p style={{
                   fontSize: "0.72rem", color: R.textMuted,
                   margin: "0 0 0.35rem", letterSpacing: "0.07em",
                   textTransform: "uppercase" as const, fontFamily: "ui-sans-serif, system-ui, sans-serif",
                 }}>
-                  {authorLabel(contrib)}
+                  {authorLabel(item.contribution)}
                 </p>
                 {/* Texte */}
                 <p style={{
                   margin: 0, fontSize: "1.05rem", lineHeight: 1.85,
                   color: R.text, whiteSpace: "pre-wrap" as const,
                 }}>
-                  {contrib.content}
+                  {item.contribution.content}
                 </p>
                 {/* Micro-séparateur entre contributions (sauf la dernière) */}
-                {i < contribs.length - 1 && (
+                {i < timeline.length - 1 && (
                   <div style={{ height: 1, background: R.border, margin: "1.75rem 0 0" }} />
                 )}
               </div>

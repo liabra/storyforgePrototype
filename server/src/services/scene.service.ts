@@ -45,6 +45,10 @@ export const getSceneWithContributions = (sceneId: string) =>
     where: { id: sceneId },
     include: {
       characters: characterSelect,
+      gmInterventions: {
+        orderBy: { createdAt: "asc" },
+        select: { id: true, sceneId: true, text: true, createdAt: true },
+      },
       contributions: {
         where: { modStatus: { not: "BLOCKED" } },
         orderBy: { createdAt: "asc" },

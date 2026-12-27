@@ -92,8 +92,8 @@ export const create = async (req: Request, res: Response) => {
 
   // ── Maître du jeu automatique
   const contribCount = await prisma.contribution.count({ where: { sceneId } });
-  onNewContribution(sceneId, contribCount, (sid, text) => {
-    io?.to(`scene:${sid}`).emit("gm_intervention", { text });
+  onNewContribution(sceneId, contribCount, (intervention) => {
+    io?.to(`scene:${sceneId}`).emit("gm_intervention", intervention);
   }).catch((err) => console.error("[GM] échec suggestion:", err));
 
   const username = req.user?.email?.split("@")[0] || "Anonyme";

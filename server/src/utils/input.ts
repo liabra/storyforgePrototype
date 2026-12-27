@@ -12,6 +12,11 @@ export const text: Validator<string | null> = (v): v is string | null => v === n
 
 export const requiredText: Validator<string> = (v): v is string => typeof v === "string" && v.trim().length > 0;
 
+/** Texte non vide, limité en longueur. */
+export const shortText =
+  (max: number): Validator<string> =>
+  (v): v is string => requiredText(v) && v.length <= max;
+
 export const integer =
   (min: number, max: number): Validator<number> =>
   (v): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
