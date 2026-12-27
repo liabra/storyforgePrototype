@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <!-- Lanterne de papier : la flamme des histoires -->
-  <rect width="48" height="48" rx="10" fill="#2a1205"/>
-  <path d="M24 3v5" stroke="#c0a060" stroke-width="2.5" stroke-linecap="round"/>
-  <rect x="16" y="7" width="16" height="4" rx="1.5" fill="#c0a060"/>
-  <rect x="16" y="38" width="16" height="4" rx="1.5" fill="#c0a060"/>
-  <path d="M16 11h16c5 4 7 8.500 7 13.500S37 34 32 38H16c-5-4-7-8.500-7-13.500S11 15 16 11z" fill="#fbeec2"/>
-  <path d="M24 15c5 5.500 7 8.500 7 12.500a7 7 0 0 1-14 0c0-2.500 1.200-4.500 3-6 .3 1.700 1 2.700 2 3.200-.6-3.700.2-6.700 2-9.700z" fill="#d9541e"/>
+  <!-- Fudemori, « la forêt des pinceaux » : trois pinceaux dressés comme des arbres -->
+  <rect width="48" height="48" rx="10" fill="#f3e3b8"/>
+  <g stroke="#8a5a2b" stroke-width="3.500" stroke-linecap="round"><path d="M12 30v11M36 30v11"/></g>
+  <path d="M24 28v14" stroke="#6b3f17" stroke-width="4.500" stroke-linecap="round"/>
+  <path d="M12 13c4 6 5.500 9 5.500 12.500S15 31 12 31s-5.500-2-5.500-5.500S8 19 12 13zM36 13c4 6 5.500 9 5.500 12.500S39 31 36 31s-5.500-2-5.500-5.500S32 19 36 13z" fill="#3f7a55"/>
+  <path d="M24 4c6 9 8.500 13 8.500 18S29 30 24 30s-8.500-3-8.500-8S18 13 24 4z" fill="#1d4a33"/>
 </svg>
